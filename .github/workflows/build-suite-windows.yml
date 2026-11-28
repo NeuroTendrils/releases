@@ -1,0 +1,65 @@
+name: Build Suite (Windows)
+
+# Builds the NeuroTendrils Suite Windows installer from the tagged source in
+# NeuroTendrils/suite and publishes it here. The suite repo is not modified.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Suite tag to build"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: NeuroTendrils/suite
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build
+        working-directory: apps/desktop
+        run: npm run tauri:build
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: NeuroTendrils/releases
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: suite-${{ inputs.ref }}
+          name: NeuroTendrils Suite ${{ inputs.ref }} (Windows)
+          prerelease: true
+          files: |
+            apps/desktop/src-tauri/target/release/bundle/**/*.msi
+            apps/desktop/src-tauri/target/release/bundle/**/*.exe
+          body: |
+            NeuroTendrils Suite ${{ inputs.ref }} for Windows 10/11, built from the tagged source.
+
+            Pre-release. Download the .msi (or the setup .exe) below.
